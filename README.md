@@ -1,98 +1,95 @@
 # Monitor Brightness Control
 
-A lightweight Windows 10/11 desktop application for controlling monitor brightness and contrast through DDC/CI.
+Ứng dụng Windows điều khiển độ sáng và độ tương phản màn hình thông qua DDC/CI.
 
-Copyright (c) 2026 noahdaniels
+## Tính năng
 
-## Features
+- Tự động phát hiện màn hình DDC/CI và điều chỉnh riêng từng màn hình bằng chuột.
+- Nút brightness nhanh, nút áp dụng cho tất cả màn hình, lưu tên màn hình và vị trí cửa sổ.
+- Phím tắt cho màn hình chính:
+  - `Ctrl + Page Up`: tăng sáng 5%.
+  - `Ctrl + Page Down`: giảm sáng 5%.
+  - `Alt + Page Up`: tăng tương phản 5%.
+  - `Alt + Page Down`: giảm tương phản 5%.
+- Hỗ trợ phím brightness chuẩn của Windows.
+- Chạy GUI không mở CMD/console; icon được nhúng vào `.exe`.
 
-- Automatic monitor detection through Windows DDC/CI.
-- Independent controls for every connected monitor.
-- Brightness control using VCP `0x10`.
-- Contrast control using VCP `0x12`.
-- Reads the current monitor values and VCP limits.
-- Applies changes while dragging the sliders.
-- Background DDC/CI worker thread so the UI stays responsive.
-- Automatic monitor refresh and manual `Refresh monitors` action.
-- Dark, minimal English interface.
-- Embedded `icon.ico` for the application window and Windows executable metadata.
-- Release executable built as a Windows GUI application without a console window.
+## DDC/CI và hiệu năng
 
-## Requirements
+- Khi bật `Auto-detect`, ứng dụng kiểm tra màn hình mỗi 10 giây để phát hiện cắm/rút.
+- Mỗi lần scan chỉ đọc thông tin, không tự ghi lại brightness/contrast.
+- DDC/CI chỉ được ghi khi người dùng kéo slider, bấm nút hoặc dùng phím tắt.
+- Worker nền gom các lệnh slider đang chờ và ưu tiên giá trị mới nhất.
 
-- Windows 10 or Windows 11.
-- Rust stable toolchain for building from source.
-- A monitor and connection path that support DDC/CI.
-- DDC/CI enabled in the monitor's on-screen menu.
+## Yêu cầu
 
-Some laptop panels, docks, adapters and KVM switches do not expose DDC/CI. The application does not use software dimming as a fallback.
+- Windows 10/11 64-bit.
+- Màn hình và đường truyền hỗ trợ DDC/CI; DDC/CI phải được bật trong OSD.
 
-## Build from source
+Dock, KVM, HDMI adapter hoặc USB-C adapter có thể chặn DDC/CI.
+
+## Chạy bản đã build
+
+File chạy:
+
+```text
+target\\release\\monitor-brightness-control.exe
+```
+
+Có thể copy riêng file `.exe` sang máy Windows khác và double-click để chạy; không cần cài Rust hoặc runtime riêng. Khả năng điều khiển vẫn phụ thuộc DDC/CI và driver trên máy đích.
+
+## Build từ source
+
+Cần Rust stable và Visual Studio Build Tools với workload C++ Windows.
 
 ```powershell
 cd "E:\Script\rust\monitor brightness control"
 cargo build --release
 ```
 
-The executable is generated at:
-
-```text
-target\release\monitor-brightness-control.exe
-```
-
-For development:
-
-```powershell
-cargo run
-```
-
-## Usage
-
-1. Start `monitor-brightness-control.exe`.
-2. Wait for the monitor scan to finish.
-3. Drag the `Brightness` or `Contrast` slider for the desired monitor.
-4. Use `Refresh monitors` after connecting or disconnecting a display.
-5. Minimize or close the window when you are done using it.
-
-## DDC/CI troubleshooting
-
-If a monitor is shown as unavailable:
-
-- Enable DDC/CI in the monitor's OSD/settings menu.
-- Connect the monitor directly to the GPU when possible.
-- Avoid docks, KVMs and adapters that block DDC/CI.
-- Try a different HDMI, DisplayPort or USB-C cable.
-- Confirm that the monitor supports VCP `0x10` and `0x12`.
-- Use `Refresh monitors` after changing the connection.
-
-The application reports DDC/CI errors instead of changing another monitor or using an overlay-based brightness workaround.
-
-## Project structure
-
-```text
-src/
-  main.rs          # egui/eframe UI and application state
-  ddc_worker.rs    # background monitor discovery and DDC/CI commands
-  icon.ico         # application icon
-build.rs           # embeds Windows icon and executable metadata
-Cargo.toml         # Rust dependencies and release settings
-```
-
-## Main dependencies
-
-- [eframe](https://crates.io/crates/eframe) / [egui](https://crates.io/crates/egui) for the GUI.
-- [ddc-hi](https://crates.io/crates/ddc-hi) for DDC/CI monitor communication.
-- [image](https://crates.io/crates/image) for loading the ICO resource.
-- [winres](https://crates.io/crates/winres) for embedding Windows executable metadata.
-
-## Validation
+Kiểm tra source:
 
 ```powershell
 cargo fmt --all
 cargo check --release
-cargo build --release
+```
+
+## Sử dụng
+
+1. Mở `monitor-brightness-control.exe`.
+2. Chờ phát hiện màn hình.
+3. Dùng slider, nút nhanh hoặc phím tắt.
+4. Bấm Refresh sau khi cắm/rút màn hình.
+
+Có thể tắt `Auto-detect` trong Settings nếu không cần scan định kỳ. Khi tắt, ứng dụng chỉ scan lúc khởi động hoặc khi bấm Refresh.
+
+## Màn hình chính
+
+Ứng dụng lấy primary monitor từ Windows rồi đối chiếu với ID DDC/CI. Phím tắt chỉ tác động lên primary monitor. Nếu driver không trả ID khớp, ứng dụng dùng màn hình DDC đầu tiên làm fallback.
+
+## Xử lý lỗi
+
+- Bật DDC/CI trong menu OSD.
+- Kết nối trực tiếp với GPU nếu có thể.
+- Thử bỏ dock, KVM hoặc adapter trung gian.
+- Đổi cáp HDMI/DisplayPort/USB-C.
+- Bấm Refresh sau khi thay đổi kết nối.
+
+Ứng dụng không dùng overlay giả lập độ sáng; nếu DDC/CI không hoạt động thì màn hình không bị thay đổi ngoài ý muốn.
+
+## Cấu trúc project
+
+```text
+src/
+  main.rs          # giao diện egui và trạng thái ứng dụng
+  ddc_worker.rs    # phát hiện màn hình và gửi lệnh DDC/CI
+  keyboard.rs      # global hotkey và primary monitor
+  icon.ico         # icon ứng dụng
+build.rs           # nhúng icon và metadata Windows
+Cargo.toml         # dependencies và cấu hình release
 ```
 
 ## License
 
-Copyright (c) 2026 noahdaniels. All rights reserved unless a separate license is added to this repository.
+Copyright (c) 2026 noahdaniels. All rights reserved unless a separate license is added.
+

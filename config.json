@@ -1,0 +1,38 @@
+{
+  "window": {
+    "width": 514.0,
+    "height": 839.0,
+    "x": 613.0,
+    "y": 209.0,
+    "maximized": false
+  },
+  "monitors": {
+    "AOC 24G2W1G3-": {
+      "custom_name": "AOC",
+      "brightness": 35,
+      "contrast": 29,
+      "brightness_supported": true,
+      "contrast_supported": true
+    },
+    "ViewSonic VX2758A-2K HDMI": {
+      "custom_name": null,
+      "brightness": 17,
+      "contrast": 29,
+      "brightness_supported": true,
+      "contrast_supported": true
+    },
+    "Generic PnP Monitor": {
+      "custom_name": "MSI",
+      "brightness": 35,
+      "contrast": 29,
+      "brightness_supported": true,
+      "contrast_supported": true
+    }
+  },
+  "settings": {
+    "theme": "dark",
+    "always_on_top": true,
+    "auto_detect": true,
+    "compact_mode": false
+  }
+}

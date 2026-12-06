@@ -19,6 +19,7 @@ pub struct MonitorSnapshot {
     pub brightness_max: u16,
     pub contrast_max: u16,
     pub error: Option<String>,
+    pub is_primary: bool,
 }
 
 impl MonitorSnapshot {
@@ -34,6 +35,7 @@ impl MonitorSnapshot {
             brightness_max: 100,
             contrast_max: 100,
             error: Some(message),
+            is_primary: false,
         }
     }
 }
@@ -83,8 +85,13 @@ fn scan(
     *displays = Display::enumerate();
     maxima.clear();
     let mut snapshots = Vec::new();
+    let primary_name = crate::keyboard::primary_display_name();
     for display in displays.iter_mut() {
         let id = display.info.id.clone();
+        let is_primary = primary_name
+            .as_ref()
+            .map(|primary| id.to_uppercase().contains(&primary.to_uppercase()))
+            .unwrap_or(false);
         let name = display
             .info
             .model_name
@@ -108,6 +115,7 @@ fn scan(
                     brightness_max: 100,
                     contrast_max: 100,
                     error: None,
+                    is_primary,
                 });
             }
             (brightness, contrast) => {
@@ -142,6 +150,7 @@ fn scan(
                     } else {
                         Some("DDC/CI brightness and contrast are unavailable.".into())
                     },
+                    is_primary,
                 });
             }
         }

@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ddc_worker;
+#[cfg(windows)]
+mod keyboard;
 
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use ddc_worker::{Command, MonitorSnapshot, WorkerEvent};
@@ -246,6 +248,7 @@ struct MonitorApp {
     always_on_top: bool,
     auto_detect: bool,
     last_refresh: Instant,
+    keyboard_rx: Receiver<keyboard::KeyboardAction>,
 }
 
 impl MonitorApp {
@@ -262,6 +265,9 @@ impl MonitorApp {
         let (tx, commands) = unbounded();
         let (events, rx) = unbounded();
         ddc_worker::spawn(commands, events);
+        let (keyboard_tx, keyboard_rx) = unbounded();
+        #[cfg(windows)]
+        keyboard::spawn(keyboard_tx);
         let _ = tx.send(Command::Refresh);
         let (config, config_error) = load_config();
         let always_on_top = config.settings.always_on_top;
@@ -278,6 +284,7 @@ impl MonitorApp {
             always_on_top,
             auto_detect,
             last_refresh: Instant::now(),
+            keyboard_rx,
         }
     }
     fn refresh(&mut self) {
@@ -341,10 +348,64 @@ impl MonitorApp {
             }
         }
     }
+
+    fn handle_keyboard(&mut self) {
+        while let Ok(action) = self.keyboard_rx.try_recv() {
+            let (code, delta) = match action {
+                keyboard::KeyboardAction::Brightness(delta) => (0x10, delta),
+                keyboard::KeyboardAction::Contrast(delta) => (0x12, delta),
+            };
+            let mut changed = false;
+            let mut updates = Vec::new();
+            let primary_index = self
+                .monitors
+                .iter()
+                .position(|m| m.is_primary)
+                .or_else(|| self.monitors.iter().position(|m| m.brightness_supported));
+            if let Some(primary_index) = primary_index {
+                let monitor = &mut self.monitors[primary_index];
+                let supported = if code == 0x10 {
+                    monitor.brightness_supported
+                } else {
+                    monitor.contrast_supported
+                };
+                let current = if code == 0x10 {
+                    monitor.brightness
+                } else {
+                    monitor.contrast
+                };
+                if supported {
+                    let value = (current as i16 + delta).clamp(0, 100) as u16;
+                    if value != current {
+                        if code == 0x10 {
+                            monitor.brightness = value;
+                        } else {
+                            monitor.contrast = value;
+                        }
+                        updates.push((monitor.id.clone(), value));
+                        changed = true;
+                    }
+                }
+            }
+            for (id, value) in updates {
+                self.send_value(&id, code, value);
+                let config = self.config.monitors.entry(id).or_default();
+                if code == 0x10 {
+                    config.brightness = Some(value);
+                } else {
+                    config.contrast = Some(value);
+                }
+            }
+            if changed {
+                self.save_config();
+            }
+        }
+    }
 }
 
 impl eframe::App for MonitorApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.handle_keyboard();
         while let Ok(event) = self.rx.try_recv() {
             match event {
                 WorkerEvent::Snapshot(mut list) => {
@@ -352,31 +413,16 @@ impl eframe::App for MonitorApp {
                         let saved_id = monitor.id.clone();
                         let (brightness_supported, contrast_supported) =
                             (monitor.brightness_supported, monitor.contrast_supported);
-                        let (saved_brightness, saved_contrast) = {
-                            let saved = self.config.monitors.entry(saved_id).or_default();
-                            saved.brightness_supported = Some(brightness_supported);
-                            saved.contrast_supported = Some(contrast_supported);
-                            (saved.brightness, saved.contrast)
-                        };
-                        if let Some(value) = saved_brightness {
-                            monitor.brightness = value;
-                            if monitor.brightness_supported {
-                                self.send_value(&monitor.id, 0x10, value);
-                            }
-                        }
-                        if let Some(value) = saved_contrast {
-                            monitor.contrast = value;
-                            if monitor.contrast_supported {
-                                self.send_value(&monitor.id, 0x12, value);
-                            }
-                        }
+                        let saved = self.config.monitors.entry(saved_id).or_default();
+                        saved.brightness_supported = Some(brightness_supported);
+                        saved.contrast_supported = Some(contrast_supported);
                     }
                     self.monitors = list
                 }
                 WorkerEvent::Error(message) => self.monitors.push(MonitorSnapshot::error(message)),
             }
         }
-        if self.auto_detect && self.last_refresh.elapsed() > Duration::from_secs(3) {
+        if self.auto_detect && self.last_refresh.elapsed() > Duration::from_secs(10) {
             self.refresh();
         }
         self.capture_window(ctx);
